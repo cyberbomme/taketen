@@ -4,7 +4,8 @@ Zahlenspiel im Browser: Paare streichen, die gleich sind oder zusammen 10 ergebe
 
 **Spielen:** https://cyberbomme.github.io/taketen/ – am iPhone über Teilen → „Zum Home-Bildschirm“, danach läuft es auch offline.
 
-Rein statisch (HTML, CSS, JavaScript), kein Server, keine Anmeldung. Spielstand und Bestzeit liegen nur im Browser (`localStorage`).
+Rein statisch (HTML, CSS, JavaScript), kein Server, keine Anmeldung. Spielstand, Bestzeit und Einstellungen (Darstellung, Sprache) liegen nur im Browser (`localStorage`).
+Texte auf Deutsch, Englisch und Spanisch stehen in `texte.js`.
 
 ## Regeln
 
@@ -15,6 +16,6 @@ Rein statisch (HTML, CSS, JavaScript), kein Server, keine Anmeldung. Spielstand 
 
 ## Neue Version
 
-`VERSION` in `sw.js` erhöhen und die `?v=` von `app.js`/`app.css` in `index.html`, `sw.js` (`APP`) und `app.js` (`DATEIEN`)
-gleich hochzählen. Nach dem Push stellt GitHub Pages die Seite in ein bis zwei Minuten bereit; der Service Worker tauscht
+`VERSION` in `app.js` (angezeigte Versionsnummer im Einstellungsmenü) und die `?v=` von `app.js`/`app.css`/`texte.js`
+in `index.html` und `sw.js` (`APP`) auf dieselbe Zahl hochzählen, außerdem `VERSION` in `sw.js` (Cache-Name) erhöhen. Nach dem Push stellt GitHub Pages die Seite in ein bis zwei Minuten bereit; der Service Worker tauscht
 den Offline-Speicher beim nächsten Öffnen aus.

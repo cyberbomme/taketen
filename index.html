@@ -14,20 +14,24 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="icon" href="icon-192.png">
-  <link rel="stylesheet" href="app.css?v=4">
+  <link rel="stylesheet" href="app.css?v=5">
+  <script>
+    // Darstellung vor dem ersten Zeichnen setzen (kein Aufblitzen)
+    try { var e = JSON.parse(localStorage.getItem("taketen-einstellungen")) || {};
+      if (e.darstellung === "light" || e.darstellung === "dark") document.documentElement.dataset.theme = e.darstellung; } catch (_) {}
+  </script>
 </head>
 <body>
   <header>
     <h1>Take Ten</h1>
     <div id="info" aria-live="polite"></div>
-    <button id="offline" class="chip" title="Offline verfügbar machen">
-      <svg viewBox="0 0 24 24"><path d="M7 18a5 5 0 0 1-.6-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/><path d="m9 13 2 2 4-4" class="haken"/></svg>
-      <span>Offline</span>
+    <button id="menue-knopf" class="symbol" data-t-title="einstellungen" data-t-aria="einstellungen" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>
     </button>
   </header>
 
   <main>
-    <div id="feld" role="grid" aria-label="Spielfeld"></div>
+    <div id="feld" role="grid" data-t-aria="spielfeld"></div>
     <p id="meldung" role="status"></p>
   </main>
 
@@ -38,35 +42,69 @@
   </div>
 
   <nav id="leiste">
-    <button id="rueckgaengig" title="Rückgängig (⌘Z)">
+    <button id="rueckgaengig" data-t-title="zurueckTitel">
       <svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
-      <span>Zurück</span>
+      <span data-t="zurueck"></span>
     </button>
-    <button id="hinweis" title="Hinweis (H)">
+    <button id="hinweis" data-t-title="hinweisTitel">
       <svg viewBox="0 0 24 24"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2.3h6c0-1.1.4-1.8 1-2.3A7 7 0 0 0 12 2z"/></svg>
-      <span>Hinweis</span>
+      <span data-t="hinweis"></span>
       <b id="zaehler">0</b>
     </button>
-    <button id="ergaenzen" title="Übrige Zahlen anhängen (E)">
+    <button id="ergaenzen" data-t-title="ergaenzenTitel">
       <svg viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
-      <span>Ergänzen</span>
+      <span data-t="ergaenzen"></span>
     </button>
-    <button id="neu" title="Neues Spiel (N)">
+    <button id="neu" data-t-title="neuTitel">
       <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/></svg>
-      <span>Neu</span>
+      <span data-t="neu"></span>
     </button>
   </nav>
 
   <div id="geloest" hidden>
     <div class="karte">
-      <h2>Gelöst!</h2>
+      <h2 data-t="geloest"></h2>
       <p class="zeit" id="gesamtzeit"></p>
       <p id="statistik"></p>
       <p id="bestzeit"></p>
-      <button id="nochmal">Neues Spiel</button>
+      <button id="nochmal" data-t="nochmal"></button>
     </div>
   </div>
 
-  <script src="app.js?v=4"></script>
+  <div id="menue" class="ueberlagerung" hidden>
+    <div class="karte" role="dialog" aria-modal="true" aria-labelledby="menue-titel">
+      <h2 id="menue-titel" data-t="einstellungen"></h2>
+      <section>
+        <h3 data-t="darstellung"></h3>
+        <div class="segmente" id="darstellung" role="radiogroup">
+          <button role="radio" data-wert="auto" data-t="auto"></button>
+          <button role="radio" data-wert="light" data-t="hell"></button>
+          <button role="radio" data-wert="dark" data-t="dunkel"></button>
+        </div>
+      </section>
+      <section>
+        <h3 data-t="sprache"></h3>
+        <div class="segmente" id="sprache" role="radiogroup">
+          <button role="radio" data-wert="system" data-t="system"></button>
+          <button role="radio" data-wert="de" lang="de">Deutsch</button>
+          <button role="radio" data-wert="en" lang="en">English</button>
+          <button role="radio" data-wert="es" lang="es">Español</button>
+        </div>
+      </section>
+      <section>
+        <h3 data-t="offline"></h3>
+        <p id="offline-text" class="klein"></p>
+        <button id="offline" class="zweit">
+          <svg viewBox="0 0 24 24"><path d="M7 18a5 5 0 0 1-.6-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/><path d="m9 13 2 2 4-4" class="haken"/></svg>
+          <span></span>
+        </button>
+      </section>
+      <button id="menue-zu" class="haupt" data-t="fertig"></button>
+      <p id="version" class="version"></p>
+    </div>
+  </div>
+
+  <script src="texte.js?v=5"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

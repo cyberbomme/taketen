@@ -10,6 +10,8 @@
  */
 (() => {
   "use strict";
+  // Angezeigte Version; bei jeder neuen Version mit ?v= in index.html und sw.js hochzählen (siehe README)
+  const VERSION = 5;
   const BREITE = 9;
   const SPEICHER = "taketen-spiel";
   const BEST = "taketen-bestzeit";
@@ -28,6 +30,28 @@
   let tippNr = -1;
 
   const $ = (id) => document.getElementById(id);
+
+  // ---------- Einstellungen und Sprache ----------
+  const EINSTELLUNGEN = "taketen-einstellungen";
+  const TEXTE = window.TAKETEN_TEXTE || {};
+  let einstellungen = { darstellung: "auto", sprache: "system" };
+  try { Object.assign(einstellungen, JSON.parse(localStorage.getItem(EINSTELLUNGEN)) || {}); } catch {}
+  if (!["auto", "light", "dark"].includes(einstellungen.darstellung)) einstellungen.darstellung = "auto";
+  if (!["system", "de", "en", "es"].includes(einstellungen.sprache)) einstellungen.sprache = "system";
+
+  function aktiveSprache() {
+    if (einstellungen.sprache !== "system") return einstellungen.sprache;
+    for (const l of navigator.languages || [navigator.language || ""]) {
+      const k = String(l).slice(0, 2).toLowerCase();
+      if (TEXTE[k]) return k;
+    }
+    return "en";
+  }
+  let sprache = aktiveSprache();
+  function t(schluessel, ...werte) {
+    const v = (TEXTE[sprache] || {})[schluessel] ?? (TEXTE.de || {})[schluessel] ?? schluessel;
+    return typeof v === "function" ? v(...werte) : v;
+  }
   const feld = $("feld");
 
   // ---------- Regeln ----------
@@ -163,12 +187,11 @@
     // Standardregel: erst ergänzen, wenn kein Paar mehr geht (verhindert auch versehentliches Mehrfachtippen)
     const paare = allePaare().length;
     if (paare) {
-      meldung(paare === 1 ? "Es geht noch ein Paar – erst streichen (Hinweis zeigt es)." :
-        `Es gehen noch ${paare} Paare – erst streichen (Hinweis zeigt sie).`);
+      meldung(paare === 1 ? t("nochEinPaar") : t("nochPaare", paare));
       return;
     }
     if (z.length + rest.length > MAX_ZELLEN) {
-      meldung(`Das Feld würde zu groß (über ${MAX_ZELLEN / BREITE} Zeilen). Mit „Zurück“ einen anderen Weg probieren oder neu beginnen.`);
+      meldung(t("zuGross", MAX_ZELLEN / BREITE));
       return;
     }
     merken();
@@ -190,7 +213,7 @@
   }
 
   function neuesSpiel(fragen = true) {
-    if (fragen && !fertig && zuege + ergaenzt > 0 && !confirm("Laufendes Spiel verwerfen und neu beginnen?")) return;
+    if (fragen && !fertig && zuege + ergaenzt > 0 && !confirm(t("verwerfen"))) return;
     z = startfeld(); verlauf = []; zuege = 0; ergaenzt = 0;
     zeitBisher = 0; laeuftSeit = null; fertig = false;
     $("geloest").hidden = true;
@@ -213,10 +236,16 @@
     try { best = +localStorage.getItem(BEST) || null; } catch {}
     const neueBest = !best || ms < best;
     if (neueBest) try { localStorage.setItem(BEST, String(Math.round(ms))); } catch {}
-    $("gesamtzeit").textContent = zeitText(ms);
-    $("statistik").textContent = `${zuege} Paare gestrichen · ${ergaenzt}× ergänzt`;
-    $("bestzeit").textContent = neueBest ? "Neue Bestzeit!" : `Bestzeit: ${zeitText(best)}`;
+    ergebnis = { ms, best, neueBest };
+    geloestTexte();
     $("geloest").hidden = false;
+  }
+  let ergebnis = null;
+  function geloestTexte() {
+    if (!ergebnis) return;
+    $("gesamtzeit").textContent = zeitText(ergebnis.ms);
+    $("statistik").textContent = t("statistik", zuege, ergaenzt);
+    $("bestzeit").textContent = ergebnis.neueBest ? t("neueBestzeit") : t("bestzeit", zeitText(ergebnis.best));
   }
 
   // ---------- Anzeige ----------
@@ -236,7 +265,7 @@
       b.className = "zelle" + (leer ? " leer" : offen(i) ? "" : " weg") + (i === gewaehlt ? " gewaehlt" : "") +
         (neuAb >= 0 && i >= neuAb && !leer ? " neu" : "");
       b.disabled = leer || !offen(i);
-      b.setAttribute("aria-label", leer ? "" : `${wert(i)}${offen(i) ? "" : ", gestrichen"}`);
+      b.setAttribute("aria-label", leer ? "" : `${wert(i)}${offen(i) ? "" : ", " + t("gestrichen")}`);
     }
     const paare = allePaare();
     const offenAnz = z.filter((v) => v > 0).length;
@@ -246,8 +275,8 @@
     $("hinweis").disabled = fertig;
     $("ergaenzen").disabled = fertig || offenAnz === 0;
     $("ergaenzen").classList.toggle("betont", !fertig && offenAnz > 0 && paare.length === 0);
-    $("info").textContent = `${offenAnz} übrig`;
-    meldung(!fertig && offenAnz > 0 && paare.length === 0 ? "Kein Paar mehr – „Ergänzen“ hängt die übrigen Zahlen an." : "");
+    $("info").textContent = t("uebrig", offenAnz);
+    meldung(!fertig && offenAnz > 0 && paare.length === 0 ? t("keinPaar") : "");
     randzahlen();
   }
 
@@ -281,7 +310,7 @@
         b.className = `zelle randzahl ${seite}`;
         b.dataset.i = i;
         b.textContent = wert(i);
-        b.setAttribute("aria-label", `${wert(i)}, ${seite === "oben" ? "oberhalb" : "unterhalb"} des sichtbaren Bereichs`);
+        b.setAttribute("aria-label", `${wert(i)}, ${t(seite === "oben" ? "oberhalb" : "unterhalb")}`);
         Object.assign(b.style, { left: r.left + "px", width: r.width + "px", top: top + (hoehe - r.height) / 2 + (seite === "oben" ? 3 : -3) + "px" });
         rand.appendChild(b);
       }
@@ -303,7 +332,7 @@
     if (!paare.length) {
       const e = $("ergaenzen");
       e.classList.remove("betont"); void e.offsetWidth; e.classList.add("betont");
-      meldung("Kein Paar mehr – „Ergänzen“ hängt die übrigen Zahlen an.");
+      meldung(t("keinPaar"));
       return;
     }
     tippNr = (tippNr + 1) % paare.length;
@@ -314,7 +343,7 @@
       void e.offsetWidth; // Animation neu starten
       e.classList.add("tipp");
     }
-    meldung(paare.length > 1 ? `Hinweis ${tippNr + 1} von ${paare.length}` : "Das ist das einzige Paar.");
+    meldung(paare.length > 1 ? t("hinweisVon", tippNr + 1, paare.length) : t("einzigesPaar"));
     feld.children[a].scrollIntoView({ behavior: "smooth", block: "center" });
   }
 
@@ -328,7 +357,7 @@
     // nicht erlaubt: kurz wackeln, neue Zahl wird gewählt
     const e = feld.children[i];
     e.classList.remove("falsch"); void e.offsetWidth; e.classList.add("falsch");
-    meldung(passt(gewaehlt, i) ? "Die beiden sind keine Nachbarn." : "Gleich oder zusammen 10 – das passt nicht.");
+    meldung(passt(gewaehlt, i) ? t("keineNachbarn") : t("passtNicht"));
     feld.children[gewaehlt]?.classList.remove("gewaehlt");
     gewaehlt = i;
     e.classList.add("gewaehlt");
@@ -353,10 +382,10 @@
       gewaehlt = -1; tippNr = -1;
       zeichnen();
       jetztSpeichern();
-      meldung("Da ist etwas schiefgegangen – Spielstand wurde geprüft, du kannst weiterspielen.");
+      meldung(t("repariert"));
     } catch (e) {
       console.error("Take Ten: Reparatur fehlgeschlagen", e);
-      $("meldung").textContent = "Fehler – bitte „Neu“ tippen.";
+      $("meldung").textContent = t("fehler");
     }
   }
   const sicher = (fn) => (...args) => { try { fn(...args); } catch (e) { reparieren(e); } };
@@ -380,6 +409,7 @@
   $("nochmal").addEventListener("click", sicher(() => neuesSpiel(false)));
   document.addEventListener("keydown", sicher((ev) => {
     if (ev.repeat) return; // gedrückt gehaltene Taste nicht wiederholen
+    if (!$("menue").hidden) { if (ev.key === "Escape") menueZu(); return; }
     if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "z") { ev.preventDefault(); rueckgaengig(); return; }
     if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
     const k = ev.key.toLowerCase();
@@ -410,8 +440,9 @@
   // Der Service Worker legt alle App-Dateien beim ersten Öffnen über https ab. Unter http (z. B. lokal getestet) erlauben
   // Browser keinen Service Worker, deshalb dort nur der Hinweis auf die öffentliche Adresse.
   const HTTPS_ADRESSE = "https://cyberbomme.github.io/taketen/";
-  const DATEIEN = ["index.html", "app.js?v=4", "app.css?v=4", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
-  const chip = $("offline");
+  const DATEIEN = ["index.html", `app.js?v=${VERSION}`, `app.css?v=${VERSION}`, `texte.js?v=${VERSION}`, "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
+  const offlineKnopf = $("offline");
+  let offlineZustand = "nein", offlineInfo = null; // Info: [Schlüssel, ...Werte] oder null
 
   async function offlineBereit() {
     if (!("caches" in window)) return false;
@@ -421,39 +452,89 @@
     const da = await Promise.all(DATEIEN.map((d) => c.match(new URL(d, location.href).href)));
     return da.every(Boolean);
   }
-  function chipZeigen(zustand) {
-    chip.classList.toggle("bereit", zustand === "bereit");
-    chip.classList.toggle("laedt", zustand === "laedt");
-    chip.querySelector("span").textContent = zustand === "bereit" ? "Offline bereit" : zustand === "laedt" ? "Speichert …" : "Offline";
+  function offlineZeigen(zustand = offlineZustand, info = offlineInfo) {
+    offlineZustand = zustand; offlineInfo = info;
+    offlineKnopf.classList.toggle("bereit", zustand === "bereit");
+    offlineKnopf.classList.toggle("laedt", zustand === "laedt");
+    offlineKnopf.querySelector("span").textContent =
+      t(zustand === "bereit" ? "offlineBereit" : zustand === "laedt" ? "offlineLaedt" : "offlineKnopf");
+    const text = $("offline-text");
+    if (info && info[0] === "offlineHttps") text.innerHTML = t("offlineHttps", HTTPS_ADRESSE); // eigener, fester Text
+    else text.textContent = info ? t(...info) : t("offlineText");
   }
   async function offlineEinrichten(meldenWenn) {
     if (location.protocol !== "https:" || !("serviceWorker" in navigator)) {
-      chipZeigen("nein");
-      if (meldenWenn) {
-        $("meldung").innerHTML = `Offline geht nur über die https-Adresse: <a href="${HTTPS_ADRESSE}">dort öffnen</a>. ` +
-          "Am iPhone dann Teilen → „Zum Home-Bildschirm“.";
-      }
+      offlineZeigen("nein", meldenWenn ? ["offlineHttps"] : null);
       return;
     }
     try {
-      chipZeigen("laedt");
+      offlineZeigen("laedt");
       await navigator.serviceWorker.register("sw.js");
       await navigator.serviceWorker.ready;
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
       let ok = await offlineBereit();
       for (let n = 0; !ok && n < 10; n++) { await new Promise((r) => setTimeout(r, 500)); ok = await offlineBereit(); }
-      chipZeigen(ok ? "bereit" : "nein");
-      if (meldenWenn) {
-        meldung(ok ? "Take Ten ist auf diesem Gerät gespeichert und läuft auch ohne Verbindung. " +
-          "Am iPhone: Teilen → „Zum Home-Bildschirm“." : "Offline-Speicher noch nicht fertig – bitte mit Verbindung neu laden.");
-      }
+      offlineZeigen(ok ? "bereit" : "nein", meldenWenn ? [ok ? "offlineOk" : "offlineNichtFertig"] : null);
     } catch {
-      chipZeigen("nein");
-      if (meldenWenn) meldung("Offline-Speicher wird von diesem Browser nicht erlaubt (privates Fenster?).");
+      offlineZeigen("nein", meldenWenn ? ["offlineVerboten"] : null);
     }
   }
-  chip.addEventListener("click", () => offlineEinrichten(true));
+  offlineKnopf.addEventListener("click", () => offlineEinrichten(true));
   offlineEinrichten(false);
+
+  // ---------- Einstellungsmenü ----------
+  const THEMEFARBE = { light: "#f4f1ea", dark: "#16181a" };
+  function speichereEinstellungen() {
+    try { localStorage.setItem(EINSTELLUNGEN, JSON.stringify(einstellungen)); } catch {}
+  }
+  function darstellungAnwenden() {
+    const d = einstellungen.darstellung;
+    if (d === "auto") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = d;
+    // Farbe der Statusleiste: bei fester Wahl beide Einträge gleich, sonst nach System
+    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+      const system = m.media.includes("dark") ? "dark" : "light";
+      m.content = THEMEFARBE[d === "auto" ? system : d];
+    });
+  }
+  function spracheAnwenden() {
+    sprache = aktiveSprache();
+    document.documentElement.lang = sprache;
+    document.querySelectorAll("[data-t]").forEach((e) => { e.textContent = t(e.dataset.t); });
+    document.querySelectorAll("[data-t-title]").forEach((e) => { e.title = t(e.dataset.tTitle); });
+    document.querySelectorAll("[data-t-aria]").forEach((e) => { e.setAttribute("aria-label", t(e.dataset.tAria)); });
+    $("version").textContent = t("version", VERSION);
+    offlineZeigen();
+    geloestTexte();
+  }
+  function auswahlZeigen() {
+    for (const [id, wert] of [["darstellung", einstellungen.darstellung], ["sprache", einstellungen.sprache]])
+      $(id).querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.wert === wert)));
+  }
+  function menueAuf() { auswahlZeigen(); $("menue").hidden = false; $("menue-zu").focus(); }
+  function menueZu() { $("menue").hidden = true; $("menue-knopf").focus(); }
+
+  $("menue-knopf").addEventListener("click", menueAuf);
+  $("menue-zu").addEventListener("click", menueZu);
+  $("menue").addEventListener("click", (ev) => { if (ev.target === $("menue")) menueZu(); });
+  $("darstellung").addEventListener("click", sicher((ev) => {
+    const b = ev.target.closest("button[data-wert]");
+    if (!b) return;
+    einstellungen.darstellung = b.dataset.wert;
+    speichereEinstellungen(); darstellungAnwenden(); auswahlZeigen();
+  }));
+  $("sprache").addEventListener("click", sicher((ev) => {
+    const b = ev.target.closest("button[data-wert]");
+    if (!b) return;
+    einstellungen.sprache = b.dataset.wert;
+    speichereEinstellungen(); spracheAnwenden(); auswahlZeigen(); zeichnen();
+  }));
+  // Systemsprache kann sich ändern, während die App offen ist
+  window.addEventListener("languagechange", () => { if (einstellungen.sprache === "system") { spracheAnwenden(); zeichnen(); } });
+
+  darstellungAnwenden();
+  spracheAnwenden();
+  zeichnen();
 
   window.__taketen = { get z() { return z; }, allePaare, erlaubt, streichen, ergaenzen }; // für Tests
 })();

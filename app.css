@@ -10,9 +10,11 @@
   --hinweis: #d08a1e;
   --hinweis-hell: #fbe9cc;
   --fehler: #c0392b;
+  color-scheme: light;
 }
+/* Dunkel: automatisch nach System, außer „Hell“ ist gewählt; oder ausdrücklich „Dunkel“ */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #16181a;
     --flaeche: #202326;
     --rand: #33373b;
@@ -24,7 +26,22 @@
     --hinweis: #f0a940;
     --hinweis-hell: #43341b;
     --fehler: #ef6b5d;
+    color-scheme: dark;
   }
+}
+:root[data-theme="dark"] {
+  --bg: #16181a;
+  --flaeche: #202326;
+  --rand: #33373b;
+  --text: #ecebe7;
+  --leise: #8d9196;
+  --weg: #3c4045;
+  --akzent: #5fbfa3;
+  --akzent-hell: #1f3d35;
+  --hinweis: #f0a940;
+  --hinweis-hell: #43341b;
+  --fehler: #ef6b5d;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -50,19 +67,15 @@ header {
 }
 h1 { font-size: 22px; margin: 0; letter-spacing: -0.02em; }
 #info { color: var(--leise); font-size: 14px; font-variant-numeric: tabular-nums; text-align: right; margin-left: auto; }
-.chip {
+.symbol {
   align-self: center;
-  display: flex; align-items: center; gap: 4px;
-  padding: 4px 10px 4px 7px;
-  border: 0; border-radius: 999px;
-  background: var(--flaeche); box-shadow: inset 0 0 0 1px var(--rand);
-  color: var(--leise); font-size: 12px; font-weight: 500; line-height: 1; font-family: inherit; cursor: pointer;
+  display: grid; place-items: center;
+  width: 34px; height: 34px; margin-right: -6px;
+  border: 0; border-radius: 10px; background: none;
+  color: var(--leise); cursor: pointer;
 }
-.chip svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.chip .haken { display: none; }
-.chip.bereit { color: var(--akzent); box-shadow: inset 0 0 0 1px var(--akzent); }
-.chip.bereit .haken { display: inline; }
-.chip.laedt { opacity: .6; }
+.symbol svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.symbol:active { background: var(--rand); }
 
 main { flex: 1; width: 100%; max-width: 560px; margin: 0 auto; padding: 4px 16px 120px; }
 
@@ -160,14 +173,14 @@ main { flex: 1; width: 100%; max-width: 560px; margin: 0 auto; padding: 4px 16px
 }
 #zaehler.null { background: var(--leise); }
 
-#geloest {
+#geloest, #menue {
   position: fixed; inset: 0; z-index: 5;
   display: grid; place-items: center;
   background: rgb(0 0 0 / .45);
   padding: 16px;
 }
-#geloest[hidden] { display: none; }
-#geloest .karte {
+#geloest[hidden], #menue[hidden] { display: none; }
+#geloest .karte, #menue .karte {
   background: var(--flaeche); border-radius: 20px;
   padding: 28px 24px; width: 100%; max-width: 340px; text-align: center;
   animation: einblenden .3s ease-out;
@@ -180,6 +193,38 @@ main { flex: 1; width: 100%; max-width: 560px; margin: 0 auto; padding: 4px 16px
   border: 0; border-radius: 12px;
   background: var(--akzent); color: #fff; font-size: 16px; font-weight: 600; font-family: inherit; cursor: pointer;
 }
+
+/* Einstellungen */
+#menue .karte { text-align: left; display: grid; gap: 18px; padding: 22px 20px 16px; }
+#menue h2 { margin: 0; font-size: 20px; }
+#menue section { display: grid; gap: 8px; }
+#menue h3 { margin: 0; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--leise); }
+#menue .klein { margin: 0; font-size: 14px; color: var(--leise); }
+#menue .klein a { color: var(--akzent); }
+.segmente { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px; border-radius: 11px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--rand); }
+.segmente button {
+  flex: 1 1 0; min-width: max-content; padding: 8px 6px;
+  border: 0; border-radius: 8px; background: none;
+  color: var(--text); font-family: inherit; font-size: 14px; font-weight: 500; line-height: 1.1; cursor: pointer;
+}
+.segmente button[aria-checked="true"] { background: var(--akzent); color: #fff; font-weight: 600; }
+.zweit {
+  justify-self: start; display: flex; align-items: center; gap: 6px;
+  padding: 8px 14px 8px 10px; border: 0; border-radius: 10px;
+  background: var(--bg); box-shadow: inset 0 0 0 1px var(--rand);
+  color: var(--text); font-family: inherit; font-size: 14px; font-weight: 500; line-height: 1; cursor: pointer;
+}
+.zweit svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.zweit .haken { display: none; }
+.zweit.bereit { color: var(--akzent); box-shadow: inset 0 0 0 1.5px var(--akzent); }
+.zweit.bereit .haken { display: inline; }
+.zweit.laedt { opacity: .6; }
+.haupt {
+  width: 100%; padding: 12px; border: 0; border-radius: 12px;
+  background: var(--akzent); color: #fff; font-size: 16px; font-weight: 600; font-family: inherit; cursor: pointer;
+}
+.version { margin: -8px 0 0; text-align: center; font-size: 12px; color: var(--leise); font-variant-numeric: tabular-nums; }
+button:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
 
 @media (hover: hover) {
   .zelle:not(.weg):hover { box-shadow: inset 0 0 0 2px var(--akzent); }
