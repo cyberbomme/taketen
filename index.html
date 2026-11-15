@@ -1,0 +1,66 @@
+<!doctype html>
+<!-- Take Ten: Zahlenspiel, statische Seite auf GitHub Pages, keine Daten auf einem Server (Spielstand im Browser). -->
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Take Ten</title>
+  <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#16181a" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Take Ten">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="icon" href="icon-192.png">
+  <link rel="stylesheet" href="app.css?v=3">
+</head>
+<body>
+  <header>
+    <h1>Take Ten</h1>
+    <div id="info" aria-live="polite"></div>
+    <button id="offline" class="chip" title="Offline verfügbar machen">
+      <svg viewBox="0 0 24 24"><path d="M7 18a5 5 0 0 1-.6-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/><path d="m9 13 2 2 4-4" class="haken"/></svg>
+      <span>Offline</span>
+    </button>
+  </header>
+
+  <main>
+    <div id="feld" role="grid" aria-label="Spielfeld"></div>
+    <p id="meldung" role="status"></p>
+  </main>
+
+  <nav id="leiste">
+    <button id="rueckgaengig" title="Rückgängig (⌘Z)">
+      <svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+      <span>Zurück</span>
+    </button>
+    <button id="hinweis" title="Hinweis (H)">
+      <svg viewBox="0 0 24 24"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2.3h6c0-1.1.4-1.8 1-2.3A7 7 0 0 0 12 2z"/></svg>
+      <span>Hinweis</span>
+      <b id="zaehler">0</b>
+    </button>
+    <button id="ergaenzen" title="Übrige Zahlen anhängen (E)">
+      <svg viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+      <span>Ergänzen</span>
+    </button>
+    <button id="neu" title="Neues Spiel (N)">
+      <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/></svg>
+      <span>Neu</span>
+    </button>
+  </nav>
+
+  <div id="geloest" hidden>
+    <div class="karte">
+      <h2>Gelöst!</h2>
+      <p class="zeit" id="gesamtzeit"></p>
+      <p id="statistik"></p>
+      <p id="bestzeit"></p>
+      <button id="nochmal">Neues Spiel</button>
+    </div>
+  </div>
+
+  <script src="app.js?v=3"></script>
+</body>
+</html>

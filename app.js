@@ -1,0 +1,394 @@
+/*
+ * Take Ten – Zahlenspiel (Standardregeln).
+ * Start: 1 2 3 4 5 6 7 8 9 1 1 1 2 1 3 … 1 9, neun Zahlen je Zeile.
+ * Ein Paar darf weg, wenn beide Zahlen gleich sind oder zusammen 10 ergeben und sie
+ *   - in Leserichtung direkt aufeinander folgen (auch über das Zeilenende hinweg) oder
+ *   - in derselben Spalte direkt untereinander stehen,
+ * wobei bereits gestrichene Zahlen dazwischen nicht zählen. Volle gestrichene Zeilen verschwinden.
+ * Geht nichts mehr: „Ergänzen“ hängt alle übrigen Zahlen in gleicher Reihenfolge hinten an.
+ * Spielstand, Verlauf und Zeit liegen nur im Browser (localStorage).
+ */
+(() => {
+  "use strict";
+  const BREITE = 9;
+  const SPEICHER = "taketen-spiel";
+  const BEST = "taketen-bestzeit";
+  // Grenzen (Sanity Checks): „Ergänzen“ verdoppelt die offenen Zahlen, ohne Grenze hängt der Browser ab ca. 10 000 Zellen.
+  const MAX_ZELLEN = 1800;               // 200 Zeilen
+  const MAX_VERLAUF = 5000;              // Schritte im Arbeitsspeicher (als kurze Texte, je ≤ 1800 Zeichen)
+  const MAX_GESPEICHERT = 1500000;       // Zeichen in localStorage (iOS erlaubt ca. 5 MB je Adresse)
+
+  // Zelle: Ziffer 1–9, gestrichen = negative Ziffer
+  let z = [];
+  let verlauf = []; // Schnappschüsse {z: Text wie "12ab…", zuege, ergaenzt}
+  let zuege = 0, ergaenzt = 0;
+  let zeitBisher = 0, laeuftSeit = null; // aktive Spielzeit in ms
+  let fertig = false;
+  let gewaehlt = -1;
+  let tippNr = -1;
+
+  const $ = (id) => document.getElementById(id);
+  const feld = $("feld");
+
+  // ---------- Regeln ----------
+  const offen = (i) => z[i] > 0;
+  const wert = (i) => Math.abs(z[i]);
+  const passt = (a, b) => wert(a) === wert(b) || wert(a) + wert(b) === 10;
+
+  function naechsteOffen(i) {
+    for (let k = i + 1; k < z.length; k++) if (offen(k)) return k;
+    return -1;
+  }
+  function naechsteDarunter(i) {
+    for (let k = i + BREITE; k < z.length; k += BREITE) if (offen(k)) return k;
+    return -1;
+  }
+  function erlaubt(a, b) {
+    if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0 || a >= z.length || b >= z.length) return false;
+    if (a === b || !offen(a) || !offen(b) || !passt(a, b)) return false;
+    const [i, j] = a < b ? [a, b] : [b, a];
+    return naechsteOffen(i) === j || naechsteDarunter(i) === j;
+  }
+  function allePaare() {
+    // ein Durchlauf von hinten: nächste offene Zahl rechts und je Spalte darunter (linear statt quadratisch)
+    const paare = [];
+    const unten = new Array(BREITE).fill(-1);
+    let rechts = -1;
+    for (let i = z.length - 1; i >= 0; i--) {
+      if (!offen(i)) continue;
+      const s = i % BREITE, r = rechts, u = unten[s];
+      if (r >= 0 && passt(i, r)) paare.push([i, r]);
+      if (u >= 0 && u !== r && passt(i, u)) paare.push([i, u]);
+      rechts = i; unten[s] = i;
+    }
+    return paare.reverse();
+  }
+  function leereZeilenEntfernen() {
+    for (let s = Math.floor((z.length - 1) / BREITE) * BREITE; s >= 0; s -= BREITE) {
+      const zeile = z.slice(s, s + BREITE);
+      if (zeile.every((v) => v < 0)) z.splice(s, zeile.length);
+    }
+  }
+  const startfeld = () => {
+    const ziffern = [];
+    for (let n = 1; n <= 19; n++) if (n !== 10) ziffern.push(...String(n).split("").map(Number));
+    return ziffern;
+  };
+
+  // ---------- Zeit ----------
+  const zeitJetzt = () => zeitBisher + (laeuftSeit ? performance.now() - laeuftSeit : 0);
+  function uhrAn() { if (!fertig && laeuftSeit === null && zuege + ergaenzt > 0) laeuftSeit = performance.now(); }
+  function uhrAus() { if (laeuftSeit !== null) { zeitBisher += performance.now() - laeuftSeit; laeuftSeit = null; } }
+  function zeitText(ms) {
+    const s = Math.round(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sek = s % 60;
+    const zz = (n) => String(n).padStart(2, "0");
+    return h ? `${h}:${zz(m)}:${zz(sek)}` : `${m}:${zz(sek)}`;
+  }
+
+  // ---------- Speichern ----------
+  const kodieren = (a) => a.map((v) => (v > 0 ? String(v) : "abcdefghi"[-v - 1])).join("");
+  const dekodieren = (s) => [...s].map((c) => (c >= "1" && c <= "9" ? +c : -("abcdefghi".indexOf(c) + 1)));
+
+  const gueltigerText = (s) => typeof s === "string" && s.length <= MAX_ZELLEN && /^[1-9a-i]*$/.test(s);
+  const zahl = (v) => (Number.isFinite(+v) && +v >= 0 ? Math.floor(+v) : 0);
+
+  // Gespeichert wird gebündelt (nicht bei jedem Tippen) und immer beim Verlassen der Seite.
+  let speicherTimer = null;
+  function speichern() { clearTimeout(speicherTimer); speicherTimer = setTimeout(jetztSpeichern, 400); }
+  function jetztSpeichern() {
+    clearTimeout(speicherTimer);
+    // Verlauf von hinten auffüllen, bis die Größengrenze erreicht ist
+    const v = [];
+    let groesse = z.length;
+    for (let k = verlauf.length - 1; k >= 0 && groesse + verlauf[k].z.length + 20 < MAX_GESPEICHERT; k--) {
+      v.push([verlauf[k].z, verlauf[k].zuege, verlauf[k].ergaenzt]);
+      groesse += verlauf[k].z.length + 20;
+    }
+    v.reverse();
+    // passt es trotzdem nicht (Speicher voll), mit immer kürzerem Verlauf erneut versuchen
+    for (let n = v.length; ; n = Math.floor(n / 2)) {
+      try {
+        localStorage.setItem(SPEICHER, JSON.stringify({ z: kodieren(z), zuege, ergaenzt, zeit: zeitJetzt(), fertig, verlauf: v.slice(v.length - n) }));
+        return;
+      } catch {
+        if (n === 0) return; // privates Fenster o. Ä.: Spiel läuft trotzdem
+      }
+    }
+  }
+  function laden() {
+    let d;
+    try { d = JSON.parse(localStorage.getItem(SPEICHER)); } catch { d = null; }
+    if (!d || !gueltigerText(d.z) || !d.z.length) return false;
+    z = dekodieren(d.z);
+    zuege = zahl(d.zuege); ergaenzt = zahl(d.ergaenzt); zeitBisher = zahl(d.zeit);
+    fertig = d.fertig === true && z.every((x) => x < 0);
+    verlauf = (Array.isArray(d.verlauf) ? d.verlauf : [])
+      .filter((e) => Array.isArray(e) && gueltigerText(e[0]) && e[0].length)
+      .slice(-MAX_VERLAUF)
+      .map(([s, zu, er]) => ({ z: s, zuege: zahl(zu), ergaenzt: zahl(er) }));
+    return true;
+  }
+
+  // ---------- Spielzüge ----------
+  function merken() {
+    verlauf.push({ z: kodieren(z), zuege, ergaenzt });
+    if (verlauf.length > MAX_VERLAUF) verlauf.splice(0, verlauf.length - MAX_VERLAUF);
+  }
+
+  function streichen(a, b) {
+    if (fertig || !erlaubt(a, b)) return;
+    merken();
+    z[a] = -z[a]; z[b] = -z[b];
+    zuege++;
+    uhrAn();
+    leereZeilenEntfernen();
+    nachZug();
+  }
+
+  function ergaenzen() {
+    if (fertig) return;
+    const rest = z.filter((v) => v > 0);
+    if (!rest.length) return;
+    // Standardregel: erst ergänzen, wenn kein Paar mehr geht (verhindert auch versehentliches Mehrfachtippen)
+    const paare = allePaare().length;
+    if (paare) {
+      meldung(paare === 1 ? "Es geht noch ein Paar – erst streichen (Hinweis zeigt es)." :
+        `Es gehen noch ${paare} Paare – erst streichen (Hinweis zeigt sie).`);
+      return;
+    }
+    if (z.length + rest.length > MAX_ZELLEN) {
+      meldung(`Das Feld würde zu groß (über ${MAX_ZELLEN / BREITE} Zeilen). Mit „Zurück“ einen anderen Weg probieren oder neu beginnen.`);
+      return;
+    }
+    merken();
+    const alt = z.length;
+    z.push(...rest);
+    ergaenzt++;
+    uhrAn();
+    nachZug(alt);
+    const erste = feld.children[alt];
+    if (erste) erste.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  function rueckgaengig() {
+    const v = verlauf.pop();
+    if (!v) return;
+    z = dekodieren(v.z); zuege = v.zuege; ergaenzt = v.ergaenzt;
+    if (fertig) { fertig = false; $("geloest").hidden = true; }
+    nachZug();
+  }
+
+  function neuesSpiel(fragen = true) {
+    if (fragen && !fertig && zuege + ergaenzt > 0 && !confirm("Laufendes Spiel verwerfen und neu beginnen?")) return;
+    z = startfeld(); verlauf = []; zuege = 0; ergaenzt = 0;
+    zeitBisher = 0; laeuftSeit = null; fertig = false;
+    $("geloest").hidden = true;
+    nachZug();
+    window.scrollTo({ top: 0 });
+  }
+
+  function nachZug(neuAb = -1) {
+    gewaehlt = -1; tippNr = -1;
+    if (!fertig && z.every((v) => v < 0)) geloest();
+    speichern();
+    zeichnen(neuAb);
+  }
+
+  function geloest() {
+    uhrAus();
+    fertig = true;
+    const ms = zeitBisher;
+    let best = null;
+    try { best = +localStorage.getItem(BEST) || null; } catch {}
+    const neueBest = !best || ms < best;
+    if (neueBest) try { localStorage.setItem(BEST, String(Math.round(ms))); } catch {}
+    $("gesamtzeit").textContent = zeitText(ms);
+    $("statistik").textContent = `${zuege} Paare gestrichen · ${ergaenzt}× ergänzt`;
+    $("bestzeit").textContent = neueBest ? "Neue Bestzeit!" : `Bestzeit: ${zeitText(best)}`;
+    $("geloest").hidden = false;
+  }
+
+  // ---------- Anzeige ----------
+  function zeichnen(neuAb = -1) {
+    const n = Math.ceil(z.length / BREITE) * BREITE;
+    while (feld.children.length < n) {
+      const b = document.createElement("button");
+      b.className = "zelle";
+      b.dataset.i = feld.children.length;
+      feld.appendChild(b);
+    }
+    while (feld.children.length > n) feld.lastChild.remove();
+    for (let i = 0; i < n; i++) {
+      const b = feld.children[i];
+      const leer = i >= z.length;
+      b.textContent = leer ? "" : wert(i);
+      b.className = "zelle" + (leer ? " leer" : offen(i) ? "" : " weg") + (i === gewaehlt ? " gewaehlt" : "") +
+        (neuAb >= 0 && i >= neuAb && !leer ? " neu" : "");
+      b.disabled = leer || !offen(i);
+      b.setAttribute("aria-label", leer ? "" : `${wert(i)}${offen(i) ? "" : ", gestrichen"}`);
+    }
+    const paare = allePaare();
+    const offenAnz = z.filter((v) => v > 0).length;
+    $("zaehler").textContent = paare.length;
+    $("zaehler").classList.toggle("null", paare.length === 0);
+    $("rueckgaengig").disabled = verlauf.length === 0;
+    $("hinweis").disabled = fertig;
+    $("ergaenzen").disabled = fertig || offenAnz === 0;
+    $("ergaenzen").classList.toggle("betont", !fertig && offenAnz > 0 && paare.length === 0);
+    $("info").textContent = `${offenAnz} übrig`;
+    meldung(!fertig && offenAnz > 0 && paare.length === 0 ? "Kein Paar mehr – „Ergänzen“ hängt die übrigen Zahlen an." : "");
+  }
+
+  function meldung(text) { $("meldung").textContent = text; }
+
+  function tippZeigen() {
+    if (fertig) return;
+    const paare = allePaare();
+    feld.querySelectorAll(".tipp").forEach((e) => e.classList.remove("tipp"));
+    if (!paare.length) {
+      const e = $("ergaenzen");
+      e.classList.remove("betont"); void e.offsetWidth; e.classList.add("betont");
+      meldung("Kein Paar mehr – „Ergänzen“ hängt die übrigen Zahlen an.");
+      return;
+    }
+    tippNr = (tippNr + 1) % paare.length;
+    const [a, b] = paare[tippNr];
+    if (!feld.children[a] || !feld.children[b]) zeichnen();
+    for (const i of [a, b]) {
+      const e = feld.children[i];
+      void e.offsetWidth; // Animation neu starten
+      e.classList.add("tipp");
+    }
+    meldung(paare.length > 1 ? `Hinweis ${tippNr + 1} von ${paare.length}` : "Das ist das einzige Paar.");
+    feld.children[a].scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  function antippen(i) {
+    if (fertig || !Number.isInteger(i) || i < 0 || i >= z.length || !offen(i)) return;
+    if (gewaehlt >= z.length || (gewaehlt >= 0 && !offen(gewaehlt))) gewaehlt = -1;
+    feld.querySelectorAll(".tipp").forEach((e) => e.classList.remove("tipp"));
+    if (gewaehlt === -1) { gewaehlt = i; zeichnen(); return; }
+    if (gewaehlt === i) { gewaehlt = -1; zeichnen(); return; }
+    if (erlaubt(gewaehlt, i)) { streichen(gewaehlt, i); return; }
+    // nicht erlaubt: kurz wackeln, neue Zahl wird gewählt
+    const e = feld.children[i];
+    e.classList.remove("falsch"); void e.offsetWidth; e.classList.add("falsch");
+    meldung(passt(gewaehlt, i) ? "Die beiden sind keine Nachbarn." : "Gleich oder zusammen 10 – das passt nicht.");
+    feld.children[gewaehlt]?.classList.remove("gewaehlt");
+    gewaehlt = i;
+    e.classList.add("gewaehlt");
+  }
+
+  // ---------- Absicherung ----------
+  // Jeder Fehler in einem Klick wird abgefangen: Spielstand prüfen, notfalls auf den letzten gültigen Schritt zurück.
+  const zustandGueltig = () => Array.isArray(z) && z.length <= MAX_ZELLEN &&
+    z.every((v) => Number.isInteger(v) && v !== 0 && v >= -9 && v <= 9);
+  function reparieren(fehler) {
+    console.error("Take Ten:", fehler);
+    try {
+      if (!zustandGueltig()) {
+        let v;
+        while ((v = verlauf.pop()) && !gueltigerText(v.z));
+        if (v) { z = dekodieren(v.z); zuege = v.zuege; ergaenzt = v.ergaenzt; } else neuesSpiel(false);
+      }
+      gewaehlt = -1; tippNr = -1;
+      zeichnen();
+      jetztSpeichern();
+      meldung("Da ist etwas schiefgegangen – Spielstand wurde geprüft, du kannst weiterspielen.");
+    } catch (e) {
+      console.error("Take Ten: Reparatur fehlgeschlagen", e);
+      $("meldung").textContent = "Fehler – bitte „Neu“ tippen.";
+    }
+  }
+  const sicher = (fn) => (...args) => { try { fn(...args); } catch (e) { reparieren(e); } };
+  window.addEventListener("error", (ev) => reparieren(ev.error || ev.message));
+
+  // ---------- Ereignisse ----------
+  feld.addEventListener("click", sicher((ev) => {
+    const b = ev.target.closest(".zelle");
+    if (b) antippen(+b.dataset.i);
+  }));
+  $("rueckgaengig").addEventListener("click", sicher(rueckgaengig));
+  $("hinweis").addEventListener("click", sicher(tippZeigen));
+  $("ergaenzen").addEventListener("click", sicher(ergaenzen));
+  $("neu").addEventListener("click", sicher(() => neuesSpiel()));
+  $("nochmal").addEventListener("click", sicher(() => neuesSpiel(false)));
+  document.addEventListener("keydown", sicher((ev) => {
+    if (ev.repeat) return; // gedrückt gehaltene Taste nicht wiederholen
+    if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "z") { ev.preventDefault(); rueckgaengig(); return; }
+    if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    const k = ev.key.toLowerCase();
+    if (k === "h") tippZeigen();
+    else if (k === "e") ergaenzen();
+    else if (k === "n") neuesSpiel();
+    else if (k === "escape") { gewaehlt = -1; zeichnen(); }
+  }));
+
+  // Zeit läuft nur, solange das Spiel sichtbar ist
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { uhrAus(); jetztSpeichern(); } else uhrAn();
+  });
+  window.addEventListener("pagehide", () => { uhrAus(); jetztSpeichern(); });
+
+  try {
+    if (!laden() || !zustandGueltig()) { z = startfeld(); verlauf = []; zuege = 0; ergaenzt = 0; zeitBisher = 0; fertig = false; }
+    zeichnen();
+  } catch (e) {
+    // kaputter Spielstand: frisch beginnen statt weißer Seite
+    console.error("Take Ten: Spielstand unlesbar", e);
+    z = startfeld(); verlauf = []; zuege = 0; ergaenzt = 0; zeitBisher = 0; fertig = false;
+    zeichnen();
+  }
+  uhrAn();
+
+  // ---------- Offline ----------
+  // Der Service Worker legt alle App-Dateien beim ersten Öffnen über https ab. Unter http (z. B. lokal getestet) erlauben
+  // Browser keinen Service Worker, deshalb dort nur der Hinweis auf die öffentliche Adresse.
+  const HTTPS_ADRESSE = "https://cyberbomme.github.io/taketen/";
+  const DATEIEN = ["index.html", "app.js?v=3", "app.css?v=3", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
+  const chip = $("offline");
+
+  async function offlineBereit() {
+    if (!("caches" in window)) return false;
+    const name = (await caches.keys()).filter((n) => n.startsWith("taketen-")).sort().pop();
+    if (!name) return false;
+    const c = await caches.open(name);
+    const da = await Promise.all(DATEIEN.map((d) => c.match(new URL(d, location.href).href)));
+    return da.every(Boolean);
+  }
+  function chipZeigen(zustand) {
+    chip.classList.toggle("bereit", zustand === "bereit");
+    chip.classList.toggle("laedt", zustand === "laedt");
+    chip.querySelector("span").textContent = zustand === "bereit" ? "Offline bereit" : zustand === "laedt" ? "Speichert …" : "Offline";
+  }
+  async function offlineEinrichten(meldenWenn) {
+    if (location.protocol !== "https:" || !("serviceWorker" in navigator)) {
+      chipZeigen("nein");
+      if (meldenWenn) {
+        $("meldung").innerHTML = `Offline geht nur über die https-Adresse: <a href="${HTTPS_ADRESSE}">dort öffnen</a>. ` +
+          "Am iPhone dann Teilen → „Zum Home-Bildschirm“.";
+      }
+      return;
+    }
+    try {
+      chipZeigen("laedt");
+      await navigator.serviceWorker.register("sw.js");
+      await navigator.serviceWorker.ready;
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+      let ok = await offlineBereit();
+      for (let n = 0; !ok && n < 10; n++) { await new Promise((r) => setTimeout(r, 500)); ok = await offlineBereit(); }
+      chipZeigen(ok ? "bereit" : "nein");
+      if (meldenWenn) {
+        meldung(ok ? "Take Ten ist auf diesem Gerät gespeichert und läuft auch ohne Verbindung. " +
+          "Am iPhone: Teilen → „Zum Home-Bildschirm“." : "Offline-Speicher noch nicht fertig – bitte mit Verbindung neu laden.");
+      }
+    } catch {
+      chipZeigen("nein");
+      if (meldenWenn) meldung("Offline-Speicher wird von diesem Browser nicht erlaubt (privates Fenster?).");
+    }
+  }
+  chip.addEventListener("click", () => offlineEinrichten(true));
+  offlineEinrichten(false);
+
+  window.__taketen = { get z() { return z; }, allePaare, erlaubt, streichen, ergaenzen }; // für Tests
+})();
