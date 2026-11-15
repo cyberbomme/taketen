@@ -100,6 +100,28 @@ main { flex: 1; width: 100%; max-width: 560px; margin: 0 auto; padding: 4px 16px
 @keyframes wackeln { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 @keyframes einblenden { from { opacity: 0; transform: scale(.6); } }
 
+/* Randband: Nachbarn der Auswahl außerhalb des sichtbaren Bereichs, in ihrer Spalte am Rand */
+#rand { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+#rand .band { position: absolute; left: 0; right: 0; }
+#rand .band.oben { background: linear-gradient(var(--bg) 55%, transparent); }
+#rand .band.unten { background: linear-gradient(transparent, var(--bg) 45%); }
+#rand .pfeil {
+  position: absolute; left: 50%; width: 20px; height: 10px; margin-left: -10px;
+  fill: none; stroke: var(--leise); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+#rand .oben .pfeil { top: 1px; }
+#rand .unten .pfeil { bottom: 1px; }
+.zelle.randzahl {
+  position: absolute; pointer-events: auto;
+  box-shadow: inset 0 0 0 2px var(--akzent), 0 2px 6px rgb(0 0 0 / .15);
+}
+.zelle.randzahl::after {
+  content: ""; position: absolute; left: 25%; right: 25%; height: 2px; border-radius: 1px; background: var(--akzent);
+}
+.zelle.randzahl.oben::after { top: 4px; }
+.zelle.randzahl.unten::after { bottom: 4px; }
+.zelle.randzahl.falsch { animation: wackeln .3s; }
+
 #meldung { min-height: 1.4em; text-align: center; color: var(--leise); font-size: 14px; margin: 14px 0 0; }
 
 #leiste {

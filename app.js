@@ -43,6 +43,17 @@
     for (let k = i + BREITE; k < z.length; k += BREITE) if (offen(k)) return k;
     return -1;
   }
+  function vorigeOffen(i) {
+    for (let k = i - 1; k >= 0; k--) if (offen(k)) return k;
+    return -1;
+  }
+  function naechsteDarueber(i) {
+    for (let k = i - BREITE; k >= 0; k -= BREITE) if (offen(k)) return k;
+    return -1;
+  }
+  // die (bis zu vier) Zahlen, mit denen i ein Paar bilden darf, wenn sie passen
+  const nachbarn = (i) =>
+    [...new Set([vorigeOffen(i), naechsteOffen(i), naechsteDarueber(i), naechsteDarunter(i)])].filter((k) => k >= 0);
   function erlaubt(a, b) {
     if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0 || a >= z.length || b >= z.length) return false;
     if (a === b || !offen(a) || !offen(b) || !passt(a, b)) return false;
@@ -237,6 +248,50 @@
     $("ergaenzen").classList.toggle("betont", !fertig && offenAnz > 0 && paare.length === 0);
     $("info").textContent = `${offenAnz} übrig`;
     meldung(!fertig && offenAnz > 0 && paare.length === 0 ? "Kein Paar mehr – „Ergänzen“ hängt die übrigen Zahlen an." : "");
+    randzahlen();
+  }
+
+  // Randband: Nachbarn der ausgewählten Zahl, die über dem Kopf oder unter der Leiste verdeckt sind,
+  // erscheinen in ihrer Spalte am Rand und lassen sich dort antippen wie die Zelle selbst.
+  const rand = $("rand");
+  const band = { oben: rand.querySelector(".oben"), unten: rand.querySelector(".unten") };
+  function randzahlen() {
+    rand.querySelectorAll(".randzahl").forEach((e) => e.remove());
+    const sichtbarOben = document.querySelector("header").getBoundingClientRect().bottom;
+    const sichtbarUnten = $("leiste").getBoundingClientRect().top;
+    const zellen = { oben: [], unten: [] };
+    if (!fertig && gewaehlt >= 0 && gewaehlt < z.length && offen(gewaehlt)) {
+      for (const i of nachbarn(gewaehlt)) {
+        const r = feld.children[i]?.getBoundingClientRect();
+        if (!r) continue;
+        const mitte = (r.top + r.bottom) / 2;
+        if (mitte < sichtbarOben) zellen.oben.push([i, r]);
+        else if (mitte > sichtbarUnten) zellen.unten.push([i, r]);
+      }
+    }
+    for (const seite of ["oben", "unten"]) {
+      const liste = zellen[seite];
+      band[seite].hidden = !liste.length;
+      if (!liste.length) continue;
+      const groesse = liste[0][1].width, hoehe = Math.round(groesse + 18);
+      const top = seite === "oben" ? sichtbarOben : sichtbarUnten - hoehe;
+      Object.assign(band[seite].style, { top: top + "px", height: hoehe + "px" });
+      for (const [i, r] of liste) {
+        const b = document.createElement("button");
+        b.className = `zelle randzahl ${seite}`;
+        b.dataset.i = i;
+        b.textContent = wert(i);
+        b.setAttribute("aria-label", `${wert(i)}, ${seite === "oben" ? "oberhalb" : "unterhalb"} des sichtbaren Bereichs`);
+        Object.assign(b.style, { left: r.left + "px", width: r.width + "px", top: top + (hoehe - r.height) / 2 + (seite === "oben" ? 3 : -3) + "px" });
+        rand.appendChild(b);
+      }
+    }
+  }
+  let randGeplant = false;
+  function randBald() {
+    if (randGeplant) return;
+    randGeplant = true;
+    requestAnimationFrame(() => { randGeplant = false; randzahlen(); });
   }
 
   function meldung(text) { $("meldung").textContent = text; }
@@ -277,6 +332,10 @@
     feld.children[gewaehlt]?.classList.remove("gewaehlt");
     gewaehlt = i;
     e.classList.add("gewaehlt");
+    randzahlen();
+    // über das Randband getippt: dort ebenfalls wackeln
+    const r = rand.querySelector(`.randzahl[data-i="${i}"]`);
+    if (r) r.classList.add("falsch");
   }
 
   // ---------- Absicherung ----------
@@ -308,6 +367,12 @@
     const b = ev.target.closest(".zelle");
     if (b) antippen(+b.dataset.i);
   }));
+  rand.addEventListener("click", sicher((ev) => {
+    const b = ev.target.closest(".randzahl");
+    if (b) antippen(+b.dataset.i);
+  }));
+  window.addEventListener("scroll", randBald, { passive: true });
+  window.addEventListener("resize", randBald);
   $("rueckgaengig").addEventListener("click", sicher(rueckgaengig));
   $("hinweis").addEventListener("click", sicher(tippZeigen));
   $("ergaenzen").addEventListener("click", sicher(ergaenzen));
@@ -345,7 +410,7 @@
   // Der Service Worker legt alle App-Dateien beim ersten Öffnen über https ab. Unter http (z. B. lokal getestet) erlauben
   // Browser keinen Service Worker, deshalb dort nur der Hinweis auf die öffentliche Adresse.
   const HTTPS_ADRESSE = "https://cyberbomme.github.io/taketen/";
-  const DATEIEN = ["index.html", "app.js?v=3", "app.css?v=3", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
+  const DATEIEN = ["index.html", "app.js?v=4", "app.css?v=4", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
   const chip = $("offline");
 
   async function offlineBereit() {

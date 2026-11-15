@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="icon" href="icon-192.png">
-  <link rel="stylesheet" href="app.css?v=3">
+  <link rel="stylesheet" href="app.css?v=4">
 </head>
 <body>
   <header>
@@ -30,6 +30,12 @@
     <div id="feld" role="grid" aria-label="Spielfeld"></div>
     <p id="meldung" role="status"></p>
   </main>
+
+  <!-- Randbänder: verdeckte Nachbarn der ausgewählten Zahl, oben/unten eingeblendet und antippbar -->
+  <div id="rand">
+    <div class="band oben" hidden><svg class="pfeil" viewBox="0 0 24 12"><path d="M6 9l6-5 6 5"/></svg></div>
+    <div class="band unten" hidden><svg class="pfeil" viewBox="0 0 24 12"><path d="M6 3l6 5 6-5"/></svg></div>
+  </div>
 
   <nav id="leiste">
     <button id="rueckgaengig" title="Rückgängig (⌘Z)">
@@ -61,6 +67,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>
