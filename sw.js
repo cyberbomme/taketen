@@ -3,9 +3,9 @@
  * Neue Version: VERSION hier, ?v= in APP, index.html und DATEIEN (app.js) erhöhen. cache: "reload" umgeht den HTTP-Cache.
  * Pfade relativ zum Ort von sw.js, damit die App unter jeder Adresse läuft (GitHub Pages: /taketen/).
  */
-const VERSION = "taketen-6";
+const VERSION = "taketen-7";
 const BASIS = new URL("./", self.location).pathname;
-const APP = ["index.html", "app.js?v=5", "app.css?v=5", "texte.js?v=5", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
+const APP = ["index.html", "app.js?v=6", "app.css?v=6", "texte.js?v=6", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(APP.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));

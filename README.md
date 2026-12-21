@@ -4,7 +4,7 @@ Zahlenspiel im Browser: Paare streichen, die gleich sind oder zusammen 10 ergebe
 
 **Spielen:** https://cyberbomme.github.io/taketen/ – am iPhone über Teilen → „Zum Home-Bildschirm“, danach läuft es auch offline.
 
-Rein statisch (HTML, CSS, JavaScript), kein Server, keine Anmeldung. Spielstand, Bestzeit und Einstellungen (Darstellung, Sprache) liegen nur im Browser (`localStorage`).
+Rein statisch (HTML, CSS, JavaScript), kein Server, keine Anmeldung. Spielstand, Bestzeit und Einstellungen (Darstellung, Sprache, Zusatzregeln) liegen nur im Browser (`localStorage`).
 Texte auf Deutsch, Englisch und Spanisch stehen in `texte.js`.
 
 ## Regeln
@@ -13,6 +13,13 @@ Texte auf Deutsch, Englisch und Spanisch stehen in `texte.js`.
 - Ein Paar darf weg, wenn beide Zahlen gleich sind oder zusammen 10 ergeben und sie in Leserichtung direkt aufeinander folgen
   (auch über das Zeilenende) oder in derselben Spalte direkt untereinander stehen. Gestrichene Zahlen dazwischen zählen nicht.
 - Volle gestrichene Zeilen verschwinden. Geht nichts mehr, hängt „Ergänzen“ die übrigen Zahlen hinten an.
+
+Zusatzregeln (Einstellungen):
+
+- **Spielmodus:** „Klassisch“ (Standard) wie oben; „Zufall“ füllt die ersten drei Zeilen mit Zufallsziffern 1–9, danach gelten die
+  normalen Regeln. Ein Wechsel gilt ab dem nächsten neuen Spiel (bzw. sofort, solange noch kein Zug gemacht ist).
+- **Lindl-Diagonale** (Standard: aus): Paare dürfen zusätzlich schräg direkt aufeinander folgen, gestrichene Zahlen dazwischen zählen
+  nicht; am Zeilenrand gibt es keinen Umbruch.
 
 ## Neue Version
 

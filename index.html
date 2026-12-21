@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="icon" href="icon-192.png">
-  <link rel="stylesheet" href="app.css?v=5">
+  <link rel="stylesheet" href="app.css?v=6">
   <script>
     // Darstellung vor dem ersten Zeichnen setzen (kein Aufblitzen)
     try { var e = JSON.parse(localStorage.getItem("taketen-einstellungen")) || {};
@@ -92,6 +92,22 @@
         </div>
       </section>
       <section>
+        <h3 data-t="spielmodus"></h3>
+        <div class="segmente" id="modus" role="radiogroup">
+          <button role="radio" data-wert="klassisch" data-t="klassisch"></button>
+          <button role="radio" data-wert="zufall" data-t="zufall"></button>
+        </div>
+        <p class="klein" data-t="spielmodusText"></p>
+      </section>
+      <section>
+        <h3 data-t="diagonale"></h3>
+        <div class="segmente" id="diagonale" role="radiogroup">
+          <button role="radio" data-wert="aus" data-t="aus"></button>
+          <button role="radio" data-wert="an" data-t="an"></button>
+        </div>
+        <p class="klein" data-t="diagonaleText"></p>
+      </section>
+      <section>
         <h3 data-t="offline"></h3>
         <p id="offline-text" class="klein"></p>
         <button id="offline" class="zweit">
@@ -104,7 +120,7 @@
     </div>
   </div>
 
-  <script src="texte.js?v=5"></script>
-  <script src="app.js?v=5"></script>
+  <script src="texte.js?v=6"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

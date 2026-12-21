@@ -6,12 +6,14 @@
  *   - in derselben Spalte direkt untereinander stehen,
  * wobei bereits gestrichene Zahlen dazwischen nicht zählen. Volle gestrichene Zeilen verschwinden.
  * Geht nichts mehr: „Ergänzen“ hängt alle übrigen Zahlen in gleicher Reihenfolge hinten an.
+ * Zusatzregeln (Einstellungen): Spielmodus „Zufall“ füllt die ersten drei Zeilen mit Zufallsziffern statt 1…19;
+ * „Lindl-Diagonale“ erlaubt zusätzlich Paare, die schräg direkt aufeinander folgen (gestrichene dazwischen zählen nicht).
  * Spielstand, Verlauf und Zeit liegen nur im Browser (localStorage).
  */
 (() => {
   "use strict";
   // Angezeigte Version; bei jeder neuen Version mit ?v= in index.html und sw.js hochzählen (siehe README)
-  const VERSION = 5;
+  const VERSION = 6;
   const BREITE = 9;
   const SPEICHER = "taketen-spiel";
   const BEST = "taketen-bestzeit";
@@ -34,10 +36,12 @@
   // ---------- Einstellungen und Sprache ----------
   const EINSTELLUNGEN = "taketen-einstellungen";
   const TEXTE = window.TAKETEN_TEXTE || {};
-  let einstellungen = { darstellung: "auto", sprache: "system" };
+  let einstellungen = { darstellung: "auto", sprache: "system", modus: "klassisch", diagonale: false };
   try { Object.assign(einstellungen, JSON.parse(localStorage.getItem(EINSTELLUNGEN)) || {}); } catch {}
   if (!["auto", "light", "dark"].includes(einstellungen.darstellung)) einstellungen.darstellung = "auto";
   if (!["system", "de", "en", "es"].includes(einstellungen.sprache)) einstellungen.sprache = "system";
+  if (!["klassisch", "zufall"].includes(einstellungen.modus)) einstellungen.modus = "klassisch";
+  einstellungen.diagonale = einstellungen.diagonale === true;
 
   function aktiveSprache() {
     if (einstellungen.sprache !== "system") return einstellungen.sprache;
@@ -75,26 +79,39 @@
     for (let k = i - BREITE; k >= 0; k -= BREITE) if (offen(k)) return k;
     return -1;
   }
-  // die (bis zu vier) Zahlen, mit denen i ein Paar bilden darf, wenn sie passen
+  // Lindl-Diagonale: nächste offene Zahl schräg, zeilen = ±1 (unten/oben), spalten = ±1 (rechts/links); kein Umbruch am Rand
+  function naechsteSchraeg(i, zeilen, spalten) {
+    for (let k = i + zeilen * BREITE + spalten, s = (i % BREITE) + spalten; k >= 0 && k < z.length && s >= 0 && s < BREITE;
+      k += zeilen * BREITE + spalten, s += spalten) if (offen(k)) return k;
+    return -1;
+  }
+  const schraeg = (i) => einstellungen.diagonale
+    ? [naechsteSchraeg(i, -1, -1), naechsteSchraeg(i, -1, 1), naechsteSchraeg(i, 1, -1), naechsteSchraeg(i, 1, 1)] : [];
+  // die Zahlen, mit denen i ein Paar bilden darf, wenn sie passen (vier, mit Diagonale acht)
   const nachbarn = (i) =>
-    [...new Set([vorigeOffen(i), naechsteOffen(i), naechsteDarueber(i), naechsteDarunter(i)])].filter((k) => k >= 0);
+    [...new Set([vorigeOffen(i), naechsteOffen(i), naechsteDarueber(i), naechsteDarunter(i), ...schraeg(i)])].filter((k) => k >= 0);
   function erlaubt(a, b) {
     if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0 || a >= z.length || b >= z.length) return false;
     if (a === b || !offen(a) || !offen(b) || !passt(a, b)) return false;
     const [i, j] = a < b ? [a, b] : [b, a];
-    return naechsteOffen(i) === j || naechsteDarunter(i) === j;
+    if (naechsteOffen(i) === j || naechsteDarunter(i) === j) return true;
+    return einstellungen.diagonale && (naechsteSchraeg(i, 1, -1) === j || naechsteSchraeg(i, 1, 1) === j);
   }
   function allePaare() {
-    // ein Durchlauf von hinten: nächste offene Zahl rechts und je Spalte darunter (linear statt quadratisch)
+    // ein Durchlauf von hinten: nächste offene Zahl rechts, je Spalte darunter und je Diagonale darunter (linear statt quadratisch)
     const paare = [];
     const unten = new Array(BREITE).fill(-1);
+    const diag = einstellungen.diagonale;
+    const rechtsUnten = new Map(), linksUnten = new Map(); // Schlüssel: Zeile − Spalte bzw. Zeile + Spalte
     let rechts = -1;
     for (let i = z.length - 1; i >= 0; i--) {
       if (!offen(i)) continue;
-      const s = i % BREITE, r = rechts, u = unten[s];
-      if (r >= 0 && passt(i, r)) paare.push([i, r]);
-      if (u >= 0 && u !== r && passt(i, u)) paare.push([i, u]);
+      const s = i % BREITE, zeile = (i - s) / BREITE;
+      const kandidaten = [rechts, unten[s]];
+      if (diag) kandidaten.push(rechtsUnten.get(zeile - s) ?? -1, linksUnten.get(zeile + s) ?? -1);
+      for (const k of new Set(kandidaten)) if (k >= 0 && passt(i, k)) paare.push([i, k]);
       rechts = i; unten[s] = i;
+      if (diag) { rechtsUnten.set(zeile - s, i); linksUnten.set(zeile + s, i); }
     }
     return paare.reverse();
   }
@@ -105,6 +122,12 @@
     }
   }
   const startfeld = () => {
+    // Zufall: so viele Zahlen wie klassisch (drei Zeilen), jede Ziffer 1–9 gleich wahrscheinlich
+    if (einstellungen.modus === "zufall") {
+      const n = new Uint32Array(3 * BREITE);
+      crypto.getRandomValues(n);
+      return [...n].map((x) => (x % 9) + 1);
+    }
     const ziffern = [];
     for (let n = 1; n <= 19; n++) if (n !== 10) ziffern.push(...String(n).split("").map(Number));
     return ziffern;
@@ -508,7 +531,8 @@
     geloestTexte();
   }
   function auswahlZeigen() {
-    for (const [id, wert] of [["darstellung", einstellungen.darstellung], ["sprache", einstellungen.sprache]])
+    for (const [id, wert] of [["darstellung", einstellungen.darstellung], ["sprache", einstellungen.sprache],
+      ["modus", einstellungen.modus], ["diagonale", einstellungen.diagonale ? "an" : "aus"]])
       $(id).querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.wert === wert)));
   }
   function menueAuf() { auswahlZeigen(); $("menue").hidden = false; $("menue-zu").focus(); }
@@ -528,6 +552,21 @@
     if (!b) return;
     einstellungen.sprache = b.dataset.wert;
     speichereEinstellungen(); spracheAnwenden(); auswahlZeigen(); zeichnen();
+  }));
+  $("modus").addEventListener("click", sicher((ev) => {
+    const b = ev.target.closest("button[data-wert]");
+    if (!b || b.dataset.wert === einstellungen.modus) return;
+    einstellungen.modus = b.dataset.wert;
+    speichereEinstellungen(); auswahlZeigen();
+    // noch nicht angefangen: Startfeld gleich austauschen, sonst gilt der Modus ab dem nächsten neuen Spiel
+    if (!fertig && zuege + ergaenzt === 0) neuesSpiel(false);
+  }));
+  $("diagonale").addEventListener("click", sicher((ev) => {
+    const b = ev.target.closest("button[data-wert]");
+    if (!b) return;
+    einstellungen.diagonale = b.dataset.wert === "an";
+    speichereEinstellungen(); auswahlZeigen();
+    gewaehlt = -1; tippNr = -1; zeichnen(); // Regel gilt sofort
   }));
   // Systemsprache kann sich ändern, während die App offen ist
   window.addEventListener("languagechange", () => { if (einstellungen.sprache === "system") { spracheAnwenden(); zeichnen(); } });
