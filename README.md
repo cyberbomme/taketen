@@ -21,6 +21,9 @@ Zusatzregeln (Einstellungen):
 - **Lindl-Diagonale** (Standard: aus): Paare dürfen zusätzlich schräg direkt aufeinander folgen, gestrichene Zahlen dazwischen zählen
   nicht; am Zeilenrand gibt es keinen Umbruch.
 
+Die Bestzeit wird je Variante getrennt gespeichert (Modus beim Spielstart; ein Spiel zählt als Diagonal-Spiel, sobald die
+Lindl-Diagonale darin einmal eingeschaltet war).
+
 ## Neue Version
 
 `VERSION` in `app.js` (angezeigte Versionsnummer im Einstellungsmenü) und die `?v=` von `app.js`/`app.css`/`texte.js`

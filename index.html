@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="icon" href="icon-192.png">
-  <link rel="stylesheet" href="app.css?v=6">
+  <link rel="stylesheet" href="app.css?v=7">
   <script>
     // Darstellung vor dem ersten Zeichnen setzen (kein Aufblitzen)
     try { var e = JSON.parse(localStorage.getItem("taketen-einstellungen")) || {};
@@ -65,6 +65,7 @@
     <div class="karte">
       <h2 data-t="geloest"></h2>
       <p class="zeit" id="gesamtzeit"></p>
+      <p id="variante"></p>
       <p id="statistik"></p>
       <p id="bestzeit"></p>
       <button id="nochmal" data-t="nochmal"></button>
@@ -120,7 +121,7 @@
     </div>
   </div>
 
-  <script src="texte.js?v=6"></script>
-  <script src="app.js?v=6"></script>
+  <script src="texte.js?v=7"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>

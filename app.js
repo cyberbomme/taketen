@@ -13,10 +13,10 @@
 (() => {
   "use strict";
   // Angezeigte Version; bei jeder neuen Version mit ?v= in index.html und sw.js hochzählen (siehe README)
-  const VERSION = 6;
+  const VERSION = 7;
   const BREITE = 9;
   const SPEICHER = "taketen-spiel";
-  const BEST = "taketen-bestzeit";
+  const BEST = "taketen-bestzeit"; // klassisch ohne Diagonale; andere Varianten mit Endung, z. B. "-zufall-diagonale"
   // Grenzen (Sanity Checks): „Ergänzen“ verdoppelt die offenen Zahlen, ohne Grenze hängt der Browser ab ca. 10 000 Zellen.
   const MAX_ZELLEN = 1800;               // 200 Zeilen
   const MAX_VERLAUF = 5000;              // Schritte im Arbeitsspeicher (als kurze Texte, je ≤ 1800 Zeichen)
@@ -26,6 +26,8 @@
   let z = [];
   let verlauf = []; // Schnappschüsse {z: Text wie "12ab…", zuege, ergaenzt}
   let zuege = 0, ergaenzt = 0;
+  // Variante des laufenden Spiels (für die Bestzeit): Modus beim Start; Diagonale zählt, sobald sie im Spiel einmal an war
+  let spielModus = "klassisch", spielDiagonale = false;
   let zeitBisher = 0, laeuftSeit = null; // aktive Spielzeit in ms
   let fertig = false;
   let gewaehlt = -1;
@@ -133,6 +135,14 @@
     return ziffern;
   };
 
+  // ---------- Variante ----------
+  const bestSchluessel = () => BEST + (spielModus === "zufall" ? "-zufall" : "") + (spielDiagonale ? "-diagonale" : "");
+  const varianteText = () => [t(spielModus), spielDiagonale ? t("diagonale") : null].filter(Boolean).join(" · ");
+  function frischesSpiel() {
+    z = startfeld(); verlauf = []; zuege = 0; ergaenzt = 0; zeitBisher = 0; laeuftSeit = null; fertig = false;
+    spielModus = einstellungen.modus; spielDiagonale = einstellungen.diagonale;
+  }
+
   // ---------- Zeit ----------
   const zeitJetzt = () => zeitBisher + (laeuftSeit ? performance.now() - laeuftSeit : 0);
   function uhrAn() { if (!fertig && laeuftSeit === null && zuege + ergaenzt > 0) laeuftSeit = performance.now(); }
@@ -166,7 +176,7 @@
     // passt es trotzdem nicht (Speicher voll), mit immer kürzerem Verlauf erneut versuchen
     for (let n = v.length; ; n = Math.floor(n / 2)) {
       try {
-        localStorage.setItem(SPEICHER, JSON.stringify({ z: kodieren(z), zuege, ergaenzt, zeit: zeitJetzt(), fertig, verlauf: v.slice(v.length - n) }));
+        localStorage.setItem(SPEICHER, JSON.stringify({ z: kodieren(z), zuege, ergaenzt, zeit: zeitJetzt(), fertig, modus: spielModus, diagonale: spielDiagonale, verlauf: v.slice(v.length - n) }));
         return;
       } catch {
         if (n === 0) return; // privates Fenster o. Ä.: Spiel läuft trotzdem
@@ -180,6 +190,9 @@
     z = dekodieren(d.z);
     zuege = zahl(d.zuege); ergaenzt = zahl(d.ergaenzt); zeitBisher = zahl(d.zeit);
     fertig = d.fertig === true && z.every((x) => x < 0);
+    // Spielstände von vor Version 7 kennen keine Variante: klassisch, Diagonale wie gerade eingestellt (vorsichtig)
+    spielModus = d.modus === "zufall" ? "zufall" : "klassisch";
+    spielDiagonale = typeof d.diagonale === "boolean" ? d.diagonale : einstellungen.diagonale;
     verlauf = (Array.isArray(d.verlauf) ? d.verlauf : [])
       .filter((e) => Array.isArray(e) && gueltigerText(e[0]) && e[0].length)
       .slice(-MAX_VERLAUF)
@@ -237,8 +250,7 @@
 
   function neuesSpiel(fragen = true) {
     if (fragen && !fertig && zuege + ergaenzt > 0 && !confirm(t("verwerfen"))) return;
-    z = startfeld(); verlauf = []; zuege = 0; ergaenzt = 0;
-    zeitBisher = 0; laeuftSeit = null; fertig = false;
+    frischesSpiel();
     $("geloest").hidden = true;
     nachZug();
     window.scrollTo({ top: 0 });
@@ -256,9 +268,10 @@
     fertig = true;
     const ms = zeitBisher;
     let best = null;
-    try { best = +localStorage.getItem(BEST) || null; } catch {}
+    const schluessel = bestSchluessel();
+    try { best = +localStorage.getItem(schluessel) || null; } catch {}
     const neueBest = !best || ms < best;
-    if (neueBest) try { localStorage.setItem(BEST, String(Math.round(ms))); } catch {}
+    if (neueBest) try { localStorage.setItem(schluessel, String(Math.round(ms))); } catch {}
     ergebnis = { ms, best, neueBest };
     geloestTexte();
     $("geloest").hidden = false;
@@ -268,6 +281,7 @@
     if (!ergebnis) return;
     $("gesamtzeit").textContent = zeitText(ergebnis.ms);
     $("statistik").textContent = t("statistik", zuege, ergaenzt);
+    $("variante").textContent = varianteText();
     $("bestzeit").textContent = ergebnis.neueBest ? t("neueBestzeit") : t("bestzeit", zeitText(ergebnis.best));
   }
 
@@ -449,12 +463,12 @@
   window.addEventListener("pagehide", () => { uhrAus(); jetztSpeichern(); });
 
   try {
-    if (!laden() || !zustandGueltig()) { z = startfeld(); verlauf = []; zuege = 0; ergaenzt = 0; zeitBisher = 0; fertig = false; }
+    if (!laden() || !zustandGueltig()) frischesSpiel();
     zeichnen();
   } catch (e) {
     // kaputter Spielstand: frisch beginnen statt weißer Seite
     console.error("Take Ten: Spielstand unlesbar", e);
-    z = startfeld(); verlauf = []; zuege = 0; ergaenzt = 0; zeitBisher = 0; fertig = false;
+    frischesSpiel();
     zeichnen();
   }
   uhrAn();
@@ -566,7 +580,10 @@
     if (!b) return;
     einstellungen.diagonale = b.dataset.wert === "an";
     speichereEinstellungen(); auswahlZeigen();
-    gewaehlt = -1; tippNr = -1; zeichnen(); // Regel gilt sofort
+    // Regel gilt sofort; für die Bestzeit zählt das Spiel als Diagonal-Spiel, sobald sie einmal an war
+    if (!fertig) spielDiagonale = zuege + ergaenzt === 0 ? einstellungen.diagonale : spielDiagonale || einstellungen.diagonale;
+    speichern();
+    gewaehlt = -1; tippNr = -1; zeichnen();
   }));
   // Systemsprache kann sich ändern, während die App offen ist
   window.addEventListener("languagechange", () => { if (einstellungen.sprache === "system") { spracheAnwenden(); zeichnen(); } });
